@@ -1,0 +1,21 @@
+# Gradle
+.gradle/
+build/
+out/
+
+# Minecraft run folders
+run/
+logs/
+crash-reports/
+*.log
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+bin/
+.classpath
+.project
+.settings/
