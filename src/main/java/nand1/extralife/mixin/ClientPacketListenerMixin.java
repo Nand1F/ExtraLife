@@ -9,14 +9,14 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 @Mixin(ClientPacketListener.class)
 public class ClientPacketListenerMixin {
 
-    // Ваніла: new DeathScreen(message, level.getLevelData().isHardcore())
+    // Ваніла: new DeathScreen(message, level.getLevelData().isHardcore(), player)
     // Міняємо тільки аргумент "hardcore": клієнт сам знає, чи світ хардкорний
     // (працює і на виділеному сервері), а повідомлення про смерть лишається.
     @ModifyArg(
             method = "handlePlayerCombatKill",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/gui/screens/DeathScreen;<init>(Lnet/minecraft/network/chat/Component;Z)V"
+                    target = "Lnet/minecraft/client/gui/screens/DeathScreen;<init>(Lnet/minecraft/network/chat/Component;ZLnet/minecraft/client/player/LocalPlayer;)V"
             ),
             index = 1
     )
