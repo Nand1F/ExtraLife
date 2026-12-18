@@ -2,9 +2,7 @@ package nand1.extralife.network;
 
 import nand1.extralife.data.ClientDataLives;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.network.NetworkEvent;
-
-import java.util.function.Supplier;
+import net.minecraftforge.event.network.CustomPayloadEvent;
 
 public class S2CLivesSyncPacket {
 
@@ -25,11 +23,10 @@ public class S2CLivesSyncPacket {
     }
 
     // Клієнт -> застосовує дані
-    public static void handle(S2CLivesSyncPacket msg, Supplier<NetworkEvent.Context> ctx) {
-        ctx.get().enqueueWork(() -> {
-            ClientDataLives.setLives(msg.lives);
-        });
-        ctx.get().setPacketHandled(true);
+    // consumerMainThread уже виконує це в головному потоці
+    public static void handle(S2CLivesSyncPacket msg, CustomPayloadEvent.Context ctx) {
+        ClientDataLives.setLives(msg.lives);
+        ctx.setPacketHandled(true);
     }
 
 }

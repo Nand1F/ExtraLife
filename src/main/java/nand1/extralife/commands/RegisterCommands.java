@@ -3,7 +3,7 @@ package nand1.extralife.commands;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import nand1.extralife.capability.HardcoreLivesProvider;
-import nand1.extralife.data.ClientDataLives;
+import nand1.extralife.network.LivesPacketSender;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -35,9 +35,8 @@ public class RegisterCommands {
                                                                             target.getCapability(HardcoreLivesProvider.CAPABILITY)
                                                                                     .ifPresent(lives -> {
                                                                                         lives.setLives(lives.getLives() + amount);
-                                                                                        ClientDataLives.setLives(lives.getLives()+amount);
-                                                                                        int total = lives.getLives() + amount;
-                                                                                        if(total > 0)target.setGameMode(GameType.SURVIVAL);
+                                                                                        LivesPacketSender.syncLivesTo(target, lives.getLives());
+                                                                                        if (lives.getLives() > 0) target.setGameMode(GameType.SURVIVAL);
 
 
                                                                                         target.sendSystemMessage(

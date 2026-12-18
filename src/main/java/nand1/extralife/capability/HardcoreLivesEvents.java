@@ -10,15 +10,12 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
-import net.minecraft.world.level.storage.LevelResource;
 import net.minecraftforge.event.AttachCapabilitiesEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.network.PacketDistributor;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 
 
 public class HardcoreLivesEvents {
@@ -27,7 +24,7 @@ public class HardcoreLivesEvents {
     public static void attachCaps(AttachCapabilitiesEvent<Entity> event) {
         if (event.getObject() instanceof ServerPlayer) {
             event.addCapability(
-                    ResourceLocation.fromNamespaceAndPath("extralife", "hardcore_lives"),
+                    new ResourceLocation("extralife", "hardcore_lives"),
                     new HardcoreLivesProvider()
             );
         }
@@ -41,30 +38,25 @@ public class HardcoreLivesEvents {
         if (server == null) return;
 
 
-        Path playerDataDir = server.getWorldPath(LevelResource.PLAYER_DATA_DIR);
-        Path playerFile = playerDataDir.resolve(player.getUUID().toString() + ".dat");
-
-        boolean hasJoinedBefore = Files.exists(playerFile);
-
-        if (!hasJoinedBefore) {
-            player.sendSystemMessage(Component.literal("First time on this server."));
-        } else {
-            player.sendSystemMessage(Component.literal("Welcome back."));
-        }
-
         player.getCapability(HardcoreLivesProvider.CAPABILITY).ifPresent(lives -> {
-            if (!hasJoinedBefore && lives.getLives() == 0) {
+            // Не перевіряємо playerdata/<uuid>.dat: в одиночній грі дані хоста лежать у level.dat,
+            // і файлу там ніколи немає -> життя скидались би при кожному вході.
+            boolean firstJoin = !lives.isInitialized();
+
+            if (firstJoin) {
+                player.sendSystemMessage(Component.literal("First time on this server."));
                 lives.setLives(ModConfigs.COMMON.hardcoreLives.get());
-                LivesPacketSender.syncLivesTo(player, lives.getLives());
-            }else if(hasJoinedBefore && lives.getLives() <=0){
-                player.setGameMode(GameType.SPECTATOR);
-                LivesPacketSender.syncLivesTo(player, lives.getLives());
-            }else {
-                LivesPacketSender.syncLivesTo(player, lives.getLives());
+                lives.setInitialized(true);
                 player.setGameMode(GameType.SURVIVAL);
+            } else {
+                player.sendSystemMessage(Component.literal("Welcome back."));
+                if (lives.getLives() <= 0) {
+                    player.setGameMode(GameType.SPECTATOR);
+                } else {
+                    player.setGameMode(GameType.SURVIVAL);
+                }
             }
-
-
+            LivesPacketSender.syncLivesTo(player, lives.getLives());
 
             System.out.println("JOIN lives = " + lives.getLives());
             player.getServer().getPlayerList().broadcastSystemMessage(
@@ -116,6 +108,7 @@ public class HardcoreLivesEvents {
         event.getOriginal().getCapability(HardcoreLivesProvider.CAPABILITY).ifPresent(oldCap -> {
             newPlayer.getCapability(HardcoreLivesProvider.CAPABILITY).ifPresent(newCap -> {
                 newCap.setLives(oldCap.getLives());
+                newCap.setInitialized(oldCap.isInitialized());
                 LivesPacketSender.syncLivesTo(newPlayer, oldCap.getLives());
                 System.out.println("Cloned lives = " + newCap.getLives());
             });
