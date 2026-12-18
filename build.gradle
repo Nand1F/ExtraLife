@@ -1,0 +1,67 @@
+plugins {
+    id 'fabric-loom' version '1.13.6'
+}
+
+// Jar name: extralife-fabric-<minecraft>-<mod>.jar
+version = "${minecraft_version}-${mod_version}"
+group = maven_group
+
+base {
+    archivesName = archives_base_name
+}
+
+sourceSets {
+    // In-game self test (not part of the mod jar). Run: gradlew runSelftest
+    selftest {
+        compileClasspath += main.compileClasspath + main.output
+        runtimeClasspath += main.runtimeClasspath + main.output
+    }
+}
+
+loom {
+    mods {
+        extralife {
+            sourceSet sourceSets.main
+        }
+        extralife_selftest {
+            sourceSet sourceSets.selftest
+        }
+    }
+
+    runs {
+        selftest {
+            client()
+            configName = 'Self Test'
+            source sourceSets.selftest
+            vmArg '-Dextralife.selftest=true'
+        }
+    }
+}
+
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    // Official Mojang names (same as the Forge version of the mod)
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_version}"
+}
+
+processResources {
+    def props = [version: mod_version, minecraft_version: minecraft_version, java_version: java_version]
+    inputs.properties props
+    filesMatching('fabric.mod.json') {
+        expand props
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    it.options.encoding = 'UTF-8'
+    it.options.release = java_version as Integer
+}
+
+java {
+    sourceCompatibility = JavaVersion.toVersion(java_version)
+    targetCompatibility = JavaVersion.toVersion(java_version)
+}
+

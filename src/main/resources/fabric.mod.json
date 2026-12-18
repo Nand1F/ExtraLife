@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "extralife",
+  "version": "${version}",
+  "name": "ExtraLife",
+  "description": "This mod enhances Hardcore by introducing a configurable lives system.",
+  "authors": ["Nand1"],
+  "contact": {
+    "sources": "https://github.com/Nand1F/ExtraLife"
+  },
+  "license": "All-Rights-Reserved",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["nand1.extralife.ExtraLife"],
+    "client": ["nand1.extralife.client.ExtraLifeClient"]
+  },
+  "mixins": ["extralife.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.17.3",
+    "minecraft": "${minecraft_version}",
+    "java": ">=${java_version}",
+    "fabric-api": "*"
+  }
+}
