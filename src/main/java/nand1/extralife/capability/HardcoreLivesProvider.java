@@ -1,6 +1,7 @@
 package nand1.extralife.capability;
 
 import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.CapabilityManager;
@@ -14,14 +15,15 @@ public class HardcoreLivesProvider implements ICapabilitySerializable<CompoundTa
             CapabilityManager.get(new CapabilityToken<>() {});
 
     private final HardcoreLives backend = new HardcoreLives();
+    private final LazyOptional<IHardcoreLives> optional = LazyOptional.of(() -> backend);
 
     @Override
     public <T> LazyOptional<T> getCapability(Capability<T> cap, Direction side) {
-        return cap == CAPABILITY ? LazyOptional.of(() -> backend).cast() : LazyOptional.empty();
+        return cap == CAPABILITY ? optional.cast() : LazyOptional.empty();
     }
 
     @Override
-    public CompoundTag serializeNBT() {
+    public CompoundTag serializeNBT(HolderLookup.Provider registries) {
         CompoundTag tag = new CompoundTag();
         tag.putInt("Lives", backend.getLives());
         tag.putBoolean("Initialized", backend.isInitialized());
@@ -29,10 +31,9 @@ public class HardcoreLivesProvider implements ICapabilitySerializable<CompoundTa
     }
 
     @Override
-    public void deserializeNBT(CompoundTag tag) {
+    public void deserializeNBT(HolderLookup.Provider registries, CompoundTag tag) {
         backend.setLives(tag.getInt("Lives"));
         // старі сейви без прапорця: якщо "Lives" вже збережено, гравець уже ініціалізований
         backend.setInitialized(tag.getBoolean("Initialized") || tag.contains("Lives"));
     }
 }
-
