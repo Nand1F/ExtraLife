@@ -1,9 +1,7 @@
 package nand1.extralife.mixin;
 
 import nand1.extralife.data.ClientDataLives;
-import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
-import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
@@ -11,28 +9,19 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
 @Mixin(ClientPacketListener.class)
 public class ClientPacketListenerMixin {
 
+    // Ваніла: new DeathScreen(message, level.getLevelData().isHardcore())
+    // Міняємо тільки аргумент "hardcore": клієнт сам знає, чи світ хардкорний
+    // (працює і на виділеному сервері), а повідомлення про смерть лишається.
     @ModifyArg(
             method = "handlePlayerCombatKill",
             at = @At(
                     value = "INVOKE",
-                    target = "Lnet/minecraft/client/Minecraft;setScreen(Lnet/minecraft/client/gui/screens/Screen;)V"
+                    target = "Lnet/minecraft/client/gui/screens/DeathScreen;<init>(Lnet/minecraft/network/chat/Component;Z)V"
             ),
-            index = 0
+            index = 1
     )
-    private Screen extralife$replaceDeathScreen(Screen original) {
-        System.out.println("[EXTRALIFE] ModifyArg CALLED");
-        if (original instanceof DeathScreen ds) {
-
-            if(ClientDataLives.getIsHardcore()) {
-                if(ClientDataLives.getLives() > 0){
-                    return new DeathScreen(ds.getTitle(), false);
-                }else {
-                    return new DeathScreen(ds.getTitle(), true);
-                }
-            }
-        }
-        return original;
+    private boolean extralife$hardcoreDeathScreen(boolean hardcore) {
+        if (!hardcore) return false; // звичайний режим: мод нічого не змінює
+        return ClientDataLives.getLives() <= 0; // є життя -> кнопка "Відродитися"
     }
 }
-
-
