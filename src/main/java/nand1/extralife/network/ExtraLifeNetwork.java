@@ -12,7 +12,7 @@ public class ExtraLifeNetwork {
     private static final int PROTOCOL = 1;
 
     public static final SimpleChannel CHANNEL = ChannelBuilder
-            .named(new ResourceLocation(ExtraLife.MOD_ID, "main"))
+            .named(ResourceLocation.fromNamespaceAndPath(ExtraLife.MOD_ID, "main"))
             .networkProtocolVersion(PROTOCOL)
             .acceptedVersions(Channel.VersionTest.exact(PROTOCOL))
             .simpleChannel();
