@@ -1,0 +1,228 @@
+package nand1.extralife.selftest;
+
+import nand1.extralife.data.ClientDataLives;
+import nand1.extralife.player.LivesHolder;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.DeathScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+
+import java.io.PrintWriter;
+import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+
+/**
+ * Автотест у грі: gradlew runSelftest
+ * Створює хардкор-світ і звичайний світ, вмирає, тисне "Відродитися", додає життя з консолі.
+ * Результат: run/extralife-selftest.txt. До jar мода не потрапляє.
+ */
+public class SelfTest implements ClientModInitializer {
+
+    private static final long STAMP = System.currentTimeMillis();
+    private static final String WORLD = "ELTest-" + STAMP;
+    private static final String WORLD_NORMAL = "ELTestNormal-" + STAMP;
+    private static final List<String> report = new ArrayList<>();
+    private static final List<Step> steps = new ArrayList<>();
+    private static int stepIndex = 0, waited = 0, failures = 0, delay;
+
+    record Step(String name, BooleanSupplier action, int timeoutTicks) {}
+
+    @Override
+    public void onInitializeClient() {
+        if (!Boolean.getBoolean("extralife.selftest")) return;
+        build();
+        ClientTickEvents.END_CLIENT_TICK.register(client -> tick());
+    }
+
+    private static Minecraft mc() { return Minecraft.getInstance(); }
+    private static MinecraftServer server() { return mc().getSingleplayerServer(); }
+    private static ServerPlayer sp() {
+        var s = server();
+        if (s == null || s.getPlayerList().getPlayers().isEmpty()) return null;
+        return s.getPlayerList().getPlayers().get(0);
+    }
+    private static int serverLives() { return LivesHolder.of(sp()).extralife$getLives(); }
+    private static void log(String s) { System.out.println("[ELTEST] " + s); report.add(s); }
+    private static void check(String what, Object expected, Object actual) {
+        boolean ok = String.valueOf(expected).equals(String.valueOf(actual));
+        if (!ok) failures++;
+        log((ok ? "PASS " : "FAIL ") + what + " | expected=" + expected + " actual=" + actual);
+    }
+    private static BooleanSupplier wait(int ticks) {
+        return () -> { if (delay == 0) delay = ticks; return --delay <= 0; };
+    }
+    private static void add(String n, BooleanSupplier a) { steps.add(new Step(n, a, 1200)); }
+    private static Object deathScreenField(String name) {
+        try {
+            Field f = DeathScreen.class.getDeclaredField(name);
+            f.setAccessible(true);
+            return f.get(mc().screen);
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+    private static boolean inWorld() {
+        return mc().player != null && mc().level != null && sp() != null && mc().screen == null;
+    }
+    private static void consoleCmd(String cmd) {
+        var s = server();
+        s.execute(() -> s.getCommands().performPrefixedCommand(s.createCommandSourceStack(), cmd));
+        log("console> /" + cmd);
+    }
+
+    private static void deathCycle(String n, Integer expectLivesAfter, boolean expectHardcoreScreen, GameType expectMode) {
+        add("death " + n + ": kill", () -> { server().execute(() -> sp().kill()); return true; });
+        add("death " + n + ": wait death screen", () -> mc().screen instanceof DeathScreen);
+        add("death " + n + ": check", () -> {
+            if (expectLivesAfter != null) {
+                check("death " + n + " server lives", expectLivesAfter, serverLives());
+                check("death " + n + " client lives", expectLivesAfter, ClientDataLives.getLives());
+            }
+            check("death " + n + " death screen hardcore(no respawn btn)", expectHardcoreScreen, deathScreenField("hardcore"));
+            Object cause = deathScreenField("causeOfDeath");
+            log("     death message on screen: " + (cause == null ? "null" : ((Component) cause).getString()));
+            return true;
+        });
+        add("death " + n + ": wait", wait(30));
+        add("death " + n + ": press respawn", () -> { mc().player.respawn(); return true; });
+        add("death " + n + ": wait respawned", () ->
+                !(mc().screen instanceof DeathScreen) && mc().player != null && mc().player.isAlive());
+        add("death " + n + ": settle", wait(40));
+        add("death " + n + ": check mode", () -> {
+            check("after respawn " + n + " gamemode", expectMode, sp().gameMode.getGameModeForPlayer());
+            check("after respawn " + n + " alive", true, sp().isAlive());
+            return true;
+        });
+    }
+
+    private static void createWorld(String name, boolean hardcore) {
+        add("create world " + name, () -> {
+            log("creating " + (hardcore ? "HARDCORE" : "NORMAL") + " world " + name);
+            VersionCompat.createWorld(mc(), name,
+                    new LevelSettings(name, GameType.SURVIVAL, hardcore, Difficulty.HARD, false,
+                            new GameRules(), WorldDataConfiguration.DEFAULT),
+                    new WorldOptions(12345L, false, false));
+            return true;
+        });
+        steps.add(new Step("wait in world", SelfTest::inWorld, 6000));
+        add("settle", wait(60));
+    }
+
+    private static void leaveWorld() {
+        add("leave world", () -> { VersionCompat.leaveWorld(mc()); mc().setScreen(new TitleScreen()); return true; });
+        add("wait title", () -> mc().screen instanceof TitleScreen && mc().level == null && server() == null);
+    }
+
+    private static void build() {
+        add("wait title", () -> mc().screen instanceof TitleScreen);
+
+        // ===== HARDCORE =====
+        createWorld(WORLD, true);
+        add("join check", () -> {
+            check("world is hardcore", true, server().isHardcore());
+            check("join server lives", 3, serverLives());
+            check("join client lives", 3, ClientDataLives.getLives());
+            check("join gamemode", GameType.SURVIVAL, sp().gameMode.getGameModeForPlayer());
+            return true;
+        });
+        deathCycle("1", 2, false, GameType.SURVIVAL);
+        deathCycle("2", 1, false, GameType.SURVIVAL);
+        deathCycle("3", 0, true, GameType.SPECTATOR);
+        add("add lives via console", () -> { consoleCmd("lives add " + sp().getGameProfile().getName() + " 2"); return true; });
+        add("settle", wait(40));
+        add("after add check", () -> {
+            check("after /lives add server lives", 2, serverLives());
+            check("after /lives add client lives", 2, ClientDataLives.getLives());
+            check("after /lives add gamemode", GameType.SURVIVAL, sp().gameMode.getGameModeForPlayer());
+            return true;
+        });
+        deathCycle("4", 1, false, GameType.SURVIVAL);
+        deathCycle("5", 0, true, GameType.SPECTATOR);
+
+        // перезахід у світ з 0 життів: не повинно знову видати 3 життя
+        leaveWorld();
+        add("reopen world", () -> { VersionCompat.openWorld(mc(), WORLD); return true; });
+        steps.add(new Step("wait in world 2", SelfTest::inWorld, 6000));
+        add("settle", wait(60));
+        add("rejoin check", () -> {
+            check("rejoin server lives", 0, serverLives());
+            check("rejoin client lives", 0, ClientDataLives.getLives());
+            check("rejoin gamemode", GameType.SPECTATOR, sp().gameMode.getGameModeForPlayer());
+            return true;
+        });
+        add("add lives after rejoin", () -> { consoleCmd("lives add " + sp().getGameProfile().getName() + " 1"); return true; });
+        add("settle", wait(40));
+        add("after add 2 check", () -> {
+            check("after rejoin+add server lives", 1, serverLives());
+            check("after rejoin+add gamemode", GameType.SURVIVAL, sp().gameMode.getGameModeForPlayer());
+            return true;
+        });
+        deathCycle("6", 0, true, GameType.SPECTATOR);
+
+        // ===== NORMAL (not hardcore): мод нічого не змінює =====
+        leaveWorld();
+        createWorld(WORLD_NORMAL, false);
+        add("normal join check", () -> {
+            check("normal world is hardcore", false, server().isHardcore());
+            check("normal gamemode", GameType.SURVIVAL, sp().gameMode.getGameModeForPlayer());
+            return true;
+        });
+        deathCycle("N1", null, false, GameType.SURVIVAL);
+        deathCycle("N2", null, false, GameType.SURVIVAL);
+        deathCycle("N3", null, false, GameType.SURVIVAL);
+        deathCycle("N4", null, false, GameType.SURVIVAL);
+        add("normal lives untouched", () -> {
+            check("normal world server lives (not used)", 0, serverLives());
+            return true;
+        });
+        add("normal /lives add", () -> { consoleCmd("lives add " + sp().getGameProfile().getName() + " 2"); return true; });
+        add("settle", wait(40));
+        add("normal after add", () -> {
+            check("normal world lives after /lives add (blocked)", 0, serverLives());
+            check("normal gamemode after /lives add", GameType.SURVIVAL, sp().gameMode.getGameModeForPlayer());
+            return true;
+        });
+    }
+
+    private static void finish(String why) {
+        log("=== DONE (" + why + "), failures=" + failures + " ===");
+        try (PrintWriter w = new PrintWriter(Files.newBufferedWriter(Path.of("extralife-selftest.txt")))) {
+            report.forEach(w::println);
+        } catch (Exception e) { e.printStackTrace(); }
+        stepIndex = Integer.MAX_VALUE;
+        mc().stop();
+    }
+
+    private static void tick() {
+        if (stepIndex >= steps.size()) {
+            if (stepIndex == steps.size()) finish("all steps");
+            return;
+        }
+        Step s = steps.get(stepIndex);
+        try {
+            if (s.action().getAsBoolean()) { stepIndex++; waited = 0; }
+            else if (++waited > s.timeoutTicks()) {
+                failures++;
+                log("FAIL timeout on step: " + s.name());
+                finish("timeout");
+            }
+        } catch (Throwable t) {
+            failures++;
+            log("FAIL exception on step " + s.name() + ": " + t);
+            t.printStackTrace();
+            finish("exception");
+        }
+    }
+}
