@@ -2,7 +2,7 @@ plugins {
     id 'java'
     id 'idea'
     id 'eclipse'
-    id 'net.minecraftforge.gradle' version '[7.0.3,8)'
+    id 'net.minecraftforge.gradle' version '[7.0.17,8)'
 }
 
 group = mod_group_id
@@ -13,7 +13,8 @@ base {
     archivesName = mod_id
 }
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+// Minecraft 26.x: Java 25 (Gradle downloads it automatically)
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 // In-game self test (not part of the mod jar): gradlew runClient -Pselftest
 if (providers.gradleProperty('selftest').isPresent()) {
@@ -21,7 +22,7 @@ if (providers.gradleProperty('selftest').isPresent()) {
 }
 
 minecraft {
-    mappings channel: 'official', version: minecraft_version
+    // Minecraft 26.x is not obfuscated: no mappings
 
     runs {
         configureEach {
@@ -47,7 +48,7 @@ repositories {
 dependencies {
     implementation minecraft.dependency("net.minecraftforge:forge:${minecraft_version}-${forge_version}")
     // Checks EventBus 7 listeners at compile time
-    annotationProcessor 'net.minecraftforge:eventbus-validator:7.0.5'
+    annotationProcessor 'net.minecraftforge:eventbus-validator:7.0.6'
 }
 
 tasks.named('processResources', ProcessResources).configure {

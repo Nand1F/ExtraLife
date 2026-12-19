@@ -1,24 +1,31 @@
 package nand1.extralife.selftest;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.GenericMessageScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.level.gamerules.GameRules;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 
-/** Те, що відрізняється між версіями Minecraft (тут: 1.21.11). */
+/** Те, що відрізняється між версіями Minecraft (тут: 26.3). */
 class VersionCompat {
+    // З 26.1 hardcore і складність задаються через LevelSettings.DifficultySettings
+    static LevelSettings levelSettings(String name, boolean hardcore) {
+        return new LevelSettings(name, GameType.SURVIVAL,
+                new LevelSettings.DifficultySettings(Difficulty.HARD, hardcore, false),
+                false, WorldDataConfiguration.DEFAULT);
+    }
+
     static void createWorld(Minecraft mc, String name, LevelSettings settings, WorldOptions options) {
-        mc.createWorldOpenFlows().createFreshLevel(name, settings, options, WorldPresets::createNormalWorldDimensions, mc.screen);
+        mc.createWorldOpenFlows().createFreshLevel(name, settings, options, WorldPresets::createNormalWorldDimensions, screen(mc));
     }
 
     static void leaveWorld(Minecraft mc) {
-        mc.level.disconnect(Component.literal("Disconnected"));
-        mc.disconnect(new GenericMessageScreen(Component.literal("saving")), false);
+        mc.disconnectFromWorld(Component.literal("saving"));
     }
 
     static void openWorld(Minecraft mc, String name) {
@@ -29,7 +36,12 @@ class VersionCompat {
         player.kill(player.level());
     }
 
-    static GameRules gameRules() {
-        return new GameRules(WorldDataConfiguration.DEFAULT.enabledFeatures());
+    // З 26.2 поточний екран зберігається в Minecraft.gui
+    static Screen screen(Minecraft mc) {
+        return mc.gui.screen();
+    }
+
+    static void setScreen(Minecraft mc, Screen screen) {
+        mc.gui.setScreen(screen);
     }
 }
