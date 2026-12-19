@@ -1,12 +1,12 @@
 package nand1.extralife.capability;
 
-import nand1.extralife.config.ModConfigs;
-
 public class HardcoreLives implements IHardcoreLives {
     private int lives;
+    private boolean initialized;
 
     public HardcoreLives() {
-      lives = 0;
+        lives = 0;
+        initialized = false;
     }
 
     @Override
@@ -24,4 +24,13 @@ public class HardcoreLives implements IHardcoreLives {
         lives--;
     }
 
+    @Override
+    public boolean isInitialized() {
+        return initialized;
+    }
+
+    @Override
+    public void setInitialized(boolean initialized) {
+        this.initialized = initialized;
+    }
 }

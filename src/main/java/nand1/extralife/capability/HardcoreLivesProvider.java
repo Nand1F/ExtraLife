@@ -24,12 +24,15 @@ public class HardcoreLivesProvider implements ICapabilitySerializable<CompoundTa
     public CompoundTag serializeNBT() {
         CompoundTag tag = new CompoundTag();
         tag.putInt("Lives", backend.getLives());
+        tag.putBoolean("Initialized", backend.isInitialized());
         return tag;
     }
 
     @Override
     public void deserializeNBT(CompoundTag tag) {
         backend.setLives(tag.getInt("Lives"));
+        // старі сейви без прапорця: якщо "Lives" вже збережено, гравець уже ініціалізований
+        backend.setInitialized(tag.getBoolean("Initialized") || tag.contains("Lives"));
     }
 }
 
