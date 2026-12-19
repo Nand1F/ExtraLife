@@ -1,0 +1,157 @@
+name: Publish to Modrinth
+
+# One button for all versions: Actions -> "Publish to Modrinth" -> Run workflow.
+# Builds every matching forge/* and fabric/* branch and uploads it to
+# https://modrinth.com/mod/extralives as "ExtraLives <minecraft>-<mod>".
+# Versions that are already on Modrinth are skipped, so it is safe to run again.
+# Nothing is uploaded automatically on push.
+# Needs the repository secret MODRINTH_TOKEN (Modrinth personal access token, "Create versions").
+
+on:
+  workflow_dispatch:
+    inputs:
+      loader:
+        description: "Which loader"
+        type: choice
+        options: [all, forge, fabric]
+        default: all
+      minecraft:
+        description: "Only these Minecraft versions, comma separated (empty = all), e.g. 1.21.1,26.1"
+        type: string
+        required: false
+        default: ""
+      changelog:
+        description: "Changelog text (empty = message of the commit that changed mod_version)"
+        type: string
+        required: false
+        default: ""
+      dry_run:
+        description: "Dry run: build and check only, upload nothing"
+        type: boolean
+        default: false
+
+env:
+  PROJECT_ID: DNWhvXBO          # modrinth.com/mod/extralives
+  FABRIC_API_ID: P7dR8mSH       # Fabric API on Modrinth
+  USER_AGENT: extralife-publisher/1.0
+
+jobs:
+  plan:
+    name: Pick branches
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - id: plan
+        env:
+          LOADER: ${{ inputs.loader }}
+          MINECRAFT: ${{ inputs.minecraft }}
+        run: |
+          BRANCHES=$(git ls-remote --heads "https://github.com/${{ github.repository }}.git" 'forge/*' 'fabric/*' \
+            | sed 's#.*refs/heads/##' | sort -V)
+          MATRIX=$(printf '%s\n' $BRANCHES | jq -R -s -c \
+            --arg loader "$LOADER" --arg mc "$MINECRAFT" '
+              ($mc | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != ""))) as $mcs
+              | split("\n") | map(select(. != ""))
+              | map(split("/") | {branch: (.[0] + "/" + .[1]), loader: .[0], minecraft: .[1]})
+              | map(select($loader == "all" or .loader == $loader))
+              | map(select(($mcs | length) == 0 or (.minecraft as $m | $mcs | index($m))))
+              # Java to run Gradle: Fabric 26.x needs 25, everything else 21 (Gradle fetches other toolchains itself)
+              | map(. + {java: (if .loader == "fabric" and (.minecraft | startswith("26.")) then "25" else "21" end)})')
+          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+          echo "### Branches to publish" >> "$GITHUB_STEP_SUMMARY"
+          echo "$MATRIX" | jq -r '.[] | "- " + .branch' >> "$GITHUB_STEP_SUMMARY"
+          if [ "$MATRIX" = "[]" ]; then echo "::error::No branches match loader=$LOADER minecraft=$MINECRAFT"; exit 1; fi
+
+  publish:
+    name: ${{ matrix.branch }}
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.branch }}
+          fetch-depth: 0
+
+      - name: Read versions
+        id: ver
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+        run: |
+          MOD=$(grep '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '\r')
+          MC=$(grep '^minecraft_version=' gradle.properties | cut -d= -f2 | tr -d '\r')
+          VERSION="$MC-$MOD"
+          echo "mod=$MOD" >> "$GITHUB_OUTPUT"
+          echo "mc=$MC" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          AUTH=(); [ -n "$MODRINTH_TOKEN" ] && AUTH=(-H "Authorization: $MODRINTH_TOKEN")
+          EXISTS=$(curl -s -H "User-Agent: $USER_AGENT" "${AUTH[@]}" \
+            "https://api.modrinth.com/v2/project/$PROJECT_ID/version" \
+            | jq --arg v "$VERSION" --arg l "${{ matrix.loader }}" \
+                 '[.[] | select(.version_number == $v and (.loaders | index($l)))] | length')
+          if [ "$EXISTS" != "0" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "ExtraLives $VERSION (${{ matrix.loader }}) is already on Modrinth - skipping" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/setup-java@v4
+        if: steps.ver.outputs.skip != 'true'
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+
+      - name: Build
+        if: steps.ver.outputs.skip != 'true'
+        run: |
+          chmod +x gradlew
+          ./gradlew build --no-daemon
+
+      - name: Upload to Modrinth
+        if: steps.ver.outputs.skip != 'true'
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          MC: ${{ steps.ver.outputs.mc }}
+          MOD: ${{ steps.ver.outputs.mod }}
+          VERSION: ${{ steps.ver.outputs.version }}
+          LOADER: ${{ matrix.loader }}
+          CHANGELOG_INPUT: ${{ inputs.changelog }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$LOADER" = "fabric" ]; then PREFIX=extralife-fabric; else PREFIX=extralife; fi
+          JAR="build/libs/$PREFIX-$MC-$MOD.jar"
+          test -f "$JAR" || { echo "::error::$JAR not found"; ls build/libs; exit 1; }
+
+          CHANGELOG="$CHANGELOG_INPUT"
+          if [ -z "$CHANGELOG" ]; then
+            # message of the commit that last changed mod_version
+            CHANGELOG=$(git log -1 --format=%B -G '^mod_version=' -- gradle.properties)
+          fi
+          if [ "$LOADER" = "fabric" ]; then
+            DEPS=$(jq -n -c --arg id "$FABRIC_API_ID" '[{project_id: $id, dependency_type: "required"}]')
+          else
+            DEPS='[]'
+          fi
+          DATA=$(jq -n \
+            --arg project "$PROJECT_ID" --arg name "ExtraLives $VERSION" --arg number "$VERSION" \
+            --arg changelog "$CHANGELOG" --arg mc "$MC" --arg loader "$LOADER" --argjson deps "$DEPS" \
+            '{project_id: $project, name: $name, version_number: $number, changelog: $changelog,
+              dependencies: $deps, game_versions: [$mc], version_type: "release", loaders: [$loader],
+              featured: false, file_parts: ["file"], primary_file: "file"}')
+
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Dry run - would upload $JAR as ExtraLives $VERSION ($LOADER)" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "$DATA" | jq .
+            exit 0
+          fi
+          if [ -z "$MODRINTH_TOKEN" ]; then echo "::error::Secret MODRINTH_TOKEN is not set"; exit 1; fi
+
+          curl --fail-with-body -sS -X POST "https://api.modrinth.com/v2/version" \
+            -H "User-Agent: $USER_AGENT" -H "Authorization: $MODRINTH_TOKEN" \
+            --form-string "data=$DATA" \
+            -F "file=@$JAR;type=application/java-archive" | jq '{id, name, version_number}'
+          echo "Uploaded ExtraLives $VERSION ($LOADER)" >> "$GITHUB_STEP_SUMMARY"
