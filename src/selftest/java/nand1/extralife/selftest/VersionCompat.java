@@ -1,0 +1,37 @@
+package nand1.extralife.selftest;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+
+/** Те, що відрізняється між версіями Minecraft (тут: 26.1). */
+class VersionCompat {
+    // З 26.1 hardcore і складність задаються через LevelSettings.DifficultySettings
+    static LevelSettings levelSettings(String name, boolean hardcore) {
+        return new LevelSettings(name, GameType.SURVIVAL,
+                new LevelSettings.DifficultySettings(Difficulty.HARD, hardcore, false),
+                false, WorldDataConfiguration.DEFAULT);
+    }
+
+    static void createWorld(Minecraft mc, String name, LevelSettings settings, WorldOptions options) {
+        mc.createWorldOpenFlows().createFreshLevel(name, settings, options, WorldPresets::createNormalWorldDimensions, mc.screen);
+    }
+
+    static void leaveWorld(Minecraft mc) {
+        mc.disconnectFromWorld(Component.literal("saving"));
+    }
+
+    static void openWorld(Minecraft mc, String name) {
+        mc.createWorldOpenFlows().openWorld(name, () -> {});
+    }
+
+    static void kill(ServerPlayer player) {
+        player.kill(player.level());
+    }
+}
