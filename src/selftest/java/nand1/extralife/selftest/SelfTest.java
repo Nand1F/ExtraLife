@@ -85,6 +85,18 @@ public class SelfTest {
         log("console> /" + cmd);
     }
 
+    /** Команда з консолі сервера + перевірка життів на сервері/клієнті та режиму гри. PLAYER = ім'я гравця. */
+    private static void commandStep(String cmd, int expectLives, GameType expectMode) {
+        add("cmd " + cmd, () -> { consoleCmd(cmd.replace("PLAYER", sp().getName().getString())); return true; });
+        add("settle", wait(40));
+        add("check " + cmd, () -> {
+            check("/" + cmd + " -> server lives", expectLives, serverLives());
+            check("/" + cmd + " -> client lives", expectLives, ClientDataLives.getLives());
+            check("/" + cmd + " -> gamemode", expectMode, sp().gameMode.getGameModeForPlayer());
+            return true;
+        });
+    }
+
     private static void deathCycle(String n, Integer expectLivesAfter, boolean expectHardcoreScreen, GameType expectMode) {
         add("death " + n + ": kill", () -> { server().execute(() -> VersionCompat.kill(sp())); return true; });
         add("death " + n + ": wait death screen", () -> mc().screen instanceof DeathScreen);
@@ -129,7 +141,13 @@ public class SelfTest {
     }
 
     private static void build() {
-        add("wait title", () -> mc().screen instanceof TitleScreen);
+        add("wait title", () -> {
+            // при першому запуску Minecraft спершу показує екран доступності - пропускаємо його
+            if (mc().screen != null && mc().screen.getClass().getSimpleName().equals("AccessibilityOnboardingScreen")) {
+                mc().setScreen(new TitleScreen());
+            }
+            return mc().screen instanceof TitleScreen;
+        });
 
         // ===== HARDCORE =====
         createWorld(WORLD, true);
@@ -151,6 +169,14 @@ public class SelfTest {
             check("after /lives add gamemode", GameType.SURVIVAL, sp().gameMode.getGameModeForPlayer());
             return true;
         });
+
+        // /lives set і /lives remove
+        commandStep("lives set PLAYER 5", 5, GameType.SURVIVAL);
+        commandStep("lives remove PLAYER 2", 3, GameType.SURVIVAL);
+        commandStep("lives set PLAYER 0", 0, GameType.SPECTATOR);
+        commandStep("lives set PLAYER 4", 4, GameType.SURVIVAL);
+        commandStep("lives remove PLAYER 10", 0, GameType.SPECTATOR); // не менше 0
+        commandStep("lives set PLAYER 2", 2, GameType.SURVIVAL);
         deathCycle("4", 1, false, GameType.SURVIVAL);
         deathCycle("5", 0, true, GameType.SPECTATOR);
 
@@ -195,6 +221,9 @@ public class SelfTest {
             check("normal gamemode after /lives add", GameType.SURVIVAL, sp().gameMode.getGameModeForPlayer());
             return true;
         });
+        // у звичайному режимі set/remove теж заблоковані
+        commandStep("lives set PLAYER 5", 0, GameType.SURVIVAL);
+        commandStep("lives remove PLAYER 1", 0, GameType.SURVIVAL);
     }
 
     private static void finish(String why) {
@@ -216,7 +245,7 @@ public class SelfTest {
             if (s.action().getAsBoolean()) { stepIndex++; waited = 0; }
             else if (++waited > s.timeoutTicks()) {
                 failures++;
-                log("FAIL timeout on step: " + s.name());
+                log("FAIL timeout on step: " + s.name() + " (screen: " + (mc().screen == null ? "none" : mc().screen.getClass().getName()) + ")");
                 finish("timeout");
             }
         } catch (Throwable t) {
