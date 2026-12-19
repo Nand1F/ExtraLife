@@ -9,6 +9,7 @@
     "sources": "https://github.com/Nand1F/ExtraLife"
   },
   "license": "All-Rights-Reserved",
+  "icon": "assets/extralife/icon.png",
   "environment": "*",
   "entrypoints": {
     "main": ["nand1.extralife.ExtraLife"],
