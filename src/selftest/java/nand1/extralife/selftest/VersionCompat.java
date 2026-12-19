@@ -1,5 +1,7 @@
 package nand1.extralife.selftest;
 
+import net.minecraft.client.Screenshot;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -43,5 +45,9 @@ class VersionCompat {
 
     static void setScreen(Minecraft mc, Screen screen) {
         mc.gui.setScreen(screen);
+    }
+
+    static void screenshot(Minecraft mc, String name) {
+        Screenshot.grab(mc, false); // з 26.3 ім'я файлу задає сама гра
     }
 }
