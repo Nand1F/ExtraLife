@@ -1,5 +1,7 @@
 package nand1.extralife.selftest;
 
+import nand1.extralife.client.LivesHudOverlay;
+
 import nand1.extralife.data.ClientDataLives;
 import nand1.extralife.player.LivesHolder;
 import net.fabricmc.api.ClientModInitializer;
@@ -132,6 +134,49 @@ public class SelfTest implements ClientModInitializer {
         add("wait title", () -> mc().screen instanceof TitleScreen && mc().level == null && server() == null);
     }
 
+    // ===== Короткий тест HUD: у теці run файл extralife-selftest-mode з текстом "hud" =====
+    private static boolean hudMode() {
+        try {
+            return Files.readString(Path.of("extralife-selftest-mode")).trim().equals("hud");
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static int hudMark;
+
+    /** Серце з текстом намальоване саме зліва від ванільних сердець, у рядку здоров'я. */
+    private static void hudCheck(String name, String expectedText) {
+        add("hud mark " + name, () -> { hudMark = LivesHudOverlay.drawCount; return true; });
+        add("hud wait " + name, wait(20));
+        add("hud check " + name, () -> {
+            int w = mc().getWindow().getGuiScaledWidth();
+            int h = mc().getWindow().getGuiScaledHeight();
+            check("hud " + name + " drawn", true, LivesHudOverlay.drawCount > hudMark);
+            check("hud " + name + " text", expectedText, LivesHudOverlay.lastText);
+            check("hud " + name + " y = health row", h - 39, LivesHudOverlay.lastY);
+            check("hud " + name + " x = left of hearts", LivesHudOverlay.x(w, mc().font.width(expectedText)), LivesHudOverlay.lastX);
+            check("hud " + name + " inside screen", true, LivesHudOverlay.lastX >= 0);
+            return true;
+        });
+    }
+
+    private static void buildHud() {
+        createWorld(WORLD, true);
+        hudCheck("join", "x3");
+        add("screenshot join", () -> { VersionCompat.screenshot(mc(), "extralife-hud-1-join.png"); return true; });
+        add("wait screenshot", wait(20));
+        add("hud: kill", () -> { server().execute(() -> VersionCompat.kill(sp())); return true; });
+        add("hud: wait death screen", () -> mc().screen instanceof DeathScreen);
+        add("hud: wait", wait(30));
+        add("hud: respawn", () -> { mc().player.respawn(); return true; });
+        add("hud: wait respawned", () -> !(mc().screen instanceof DeathScreen) && mc().player != null && mc().player.isAlive());
+        add("hud: settle", wait(60));
+        hudCheck("after death", "x2");
+        add("screenshot after death", () -> { VersionCompat.screenshot(mc(), "extralife-hud-2-after-death.png"); return true; });
+        add("wait screenshot 2", wait(40));
+    }
+
     private static void build() {
         add("wait title", () -> {
             // при першому запуску Minecraft спершу показує екран доступності - пропускаємо його
@@ -140,6 +185,8 @@ public class SelfTest implements ClientModInitializer {
             }
             return mc().screen instanceof TitleScreen;
         });
+
+        if (hudMode()) { buildHud(); return; }
 
         // ===== HARDCORE =====
         createWorld(WORLD, true);
