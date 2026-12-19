@@ -1,5 +1,7 @@
 package nand1.extralife.selftest;
 
+import net.minecraft.client.Screenshot;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.GenericMessageScreen;
 import net.minecraft.network.chat.Component;
@@ -30,5 +32,9 @@ class VersionCompat {
 
     static GameRules gameRules() {
         return new GameRules();
+    }
+
+    static void screenshot(Minecraft mc, String name) {
+        Screenshot.grab(mc.gameDirectory, name, mc.getMainRenderTarget(), msg -> {});
     }
 }
