@@ -1,5 +1,7 @@
 package nand1.extralife.selftest;
 
+import net.minecraft.client.Screenshot;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -33,5 +35,9 @@ class VersionCompat {
 
     static void kill(ServerPlayer player) {
         player.kill(player.level());
+    }
+
+    static void screenshot(Minecraft mc, String name) {
+        Screenshot.grab(mc.gameDirectory, name, mc.getMainRenderTarget(), 1, msg -> {});
     }
 }
