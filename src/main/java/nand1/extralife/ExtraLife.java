@@ -1,5 +1,8 @@
 package nand1.extralife;
 
+import nand1.extralife.client.LivesHudOverlay;
+import net.minecraftforge.fml.loading.FMLEnvironment;
+
 import nand1.extralife.capability.HardcoreLives;
 import nand1.extralife.capability.HardcoreLivesEvents;
 import nand1.extralife.capability.HardcoreLivesProvider;
@@ -29,6 +32,8 @@ public class ExtraLife {
         MinecraftForge.EVENT_BUS.register(RegisterCommands.class);
         //register network
         ExtraLifeNetwork.register();
+        // HUD (серце + "x<життя>" біля рядка здоров'я) - тільки на клієнті
+        if (FMLEnvironment.dist.isClient()) LivesHudOverlay.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
 
     }
 
